@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biliary atresia risk calculator · 胆道闭锁风险计算器</title>
+<style>
+/* VOICE: clinical, calm, exact — a bedside tool, not a poster
+   IDEA: a laboratory report slip: values entered on the left, an interpreted verdict printed on the right
+   PICTURE: the live result — big probability on a bile-coloured risk scale, then a SHAP contribution ladder
+   COLOUR and TYPE: white slip / near-black ink, bile amber for "towards BA", stool-pale blue for "away"; system font stack (no external requests)
+   LAYOUT: two columns (inputs | result) that stack under 760px; model notes in a calm band below */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f2,#121412);--card:light-dark(#ffffff,#1c1f1c);--ink:light-dark(#1b1d1b,#eceee9);--ink2:light-dark(#5c625c,#a3a9a2);--line:light-dark(#dfe2dc,#2f342f);--bile:light-dark(#c98a00,#f2b233);--bileS:light-dark(#fbefd2,#3a2f14);--pale:light-dark(#3d7fd1,#6aa6ef);--paleS:light-dark(#e3eefb,#1b2a3d);--mid:light-dark(#8a8f88,#8a8f88)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",Roboto,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:0 0 6px;text-wrap:balance;font-weight:700}
+.sub{color:var(--ink2);margin:0 0 22px;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:20px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,26px)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.row:last-of-type{border-bottom:0}
+.row label{font-weight:600}.row small{display:block;color:var(--ink2);font-weight:400;font-size:13px}
+.inp{display:flex;align-items:center;gap:6px}
+input[type=number],select{width:100%;height:44px;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",Roboto,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:0 10px;text-align:right}
+select{text-align:left;width:auto;padding:0 6px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--pale);outline-offset:1px}
+.unit{color:var(--ink2);font-size:13px;white-space:nowrap}
+.warn{grid-column:1/-1;color:var(--bile);font-size:13px;margin-top:-4px}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;height:44px}
+.seg button{flex:1;border:0;background:var(--bg);color:var(--ink);font:600 15px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",Roboto,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn{min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",Roboto,sans-serif;cursor:pointer}
+.res-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.big{font-size:clamp(56px,9vw,88px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;font-size:15px}
+.scale{position:relative;height:16px;border-radius:8px;margin:22px 0 30px;background:linear-gradient(90deg,var(--paleS),var(--bileS));border:1px solid var(--line)}
+.cut{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--mid)}
+.cut span{position:absolute;top:24px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--ink2);white-space:nowrap}
+.pin{position:absolute;top:50%;width:22px;height:22px;border-radius:50%;background:var(--ink);border:3px solid var(--card);transform:translate(-50%,-50%);transition:left .35s ease}
+@media(prefers-reduced-motion:reduce){.pin{transition:none}}
+h2{font-size:20px;margin:6px 0 10px}
+.sh{display:grid;grid-template-columns:150px minmax(0,1fr) 56px;gap:8px;align-items:center;padding:5px 0;font-size:14px}
+.sh .nm{color:var(--ink)}.sh .nm em{color:var(--ink2);font-style:normal;display:block;font-size:12px}
+.track{position:relative;height:18px}
+.track::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mid)}
+.bar{position:absolute;top:0;height:18px;border-radius:4px}
+.val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-top:8px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.note{font-size:14px;color:var(--ink2)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:20px}
+.notes h3{font-size:17px;margin:0 0 6px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
+code{overflow-wrap:anywhere;font-size:13px}
+select{min-width:92px;flex:none}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.lang{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;height:36px;flex:none}
+.lang button{border:0;background:var(--card);color:var(--ink);font:600 14px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",Roboto,sans-serif;padding:0 12px;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.cut.ro{background:var(--pale)}.cut.ro span{color:var(--pale);font-weight:600}
+.rule{margin:-8px 0 14px;padding:8px 12px;border-radius:9px;font-size:14px;background:var(--paleS);color:var(--ink)}
+.rule.above{background:var(--bileS)}
+.rule b{font-weight:700}
+.cite{font-size:13px;color:var(--ink2);margin-top:10px}
+</style>
+
+<body>
+<main class="band">
+<div class="top">
+  <div>
+    <h1 data-i="title"></h1>
+    <p class="sub" data-i="sub"></p>
+  </div>
+  <div class="lang" role="group" aria-label="Language / 语言">
+    <button id="lEN" type="button" aria-pressed="true">English</button>
+    <button id="lZH" type="button" aria-pressed="false">中文</button>
+  </div>
+</div>
+
+<div class="grid">
+<section class="card" aria-labelledby="inTitle">
+  <h2 id="inTitle" class="sr" style="position:absolute;left:-9999px" data-i="inputs"></h2>
+  <div class="row"><label for="GGT">GGT<small data-i="ggt_s"></small></label><div class="inp"><input id="GGT" type="number" inputmode="decimal" min="0" step="any"><span class="unit">U/L</span></div></div>
+  <div class="row"><label for="DB"><span data-i="db_l"></span><small data-i="db_s"></small></label><div class="inp"><input id="DB" type="number" inputmode="decimal" min="0" step="any"><select id="dbu" aria-label="DB unit"><option value="1">µmol/L</option><option value="17.1">mg/dL</option></select></div></div>
+  <div class="row"><label for="ALT">ALT<small data-i="alt_s"></small></label><div class="inp"><input id="ALT" type="number" inputmode="decimal" min="0" step="any"><span class="unit">U/L</span></div></div>
+  <div class="row"><label for="AST">AST<small data-i="ast_s"></small></label><div class="inp"><input id="AST" type="number" inputmode="decimal" min="0" step="any"><span class="unit">U/L</span></div></div>
+  <div class="row"><label id="aclab"><span data-i="ac_l"></span><small data-i="ac_s"></small></label><div class="seg" role="group" aria-labelledby="aclab"><button id="ac0" type="button" aria-pressed="true" data-i="no"></button><button id="ac1" type="button" aria-pressed="false" data-i="yes"></button></div></div>
+  <div id="warns"></div>
+  <div class="btns">
+    <button class="btn" id="exBA" type="button" data-i="exBA"></button>
+    <button class="btn" id="exNon" type="button" data-i="exNon"></button>
+    <button class="btn" id="clr" type="button" data-i="clear"></button>
+  </div>
+</section>
+
+<section class="card" aria-live="polite" aria-labelledby="resTitle">
+  <h2 id="resTitle" style="position:absolute;left:-9999px" data-i="result"></h2>
+  <div class="res-top"><div class="big" id="prob">—</div><div><span class="tag" id="tag"></span><div class="note" id="lp"></div></div></div>
+  <div class="scale" aria-hidden="true">
+    <div class="cut" style="left:30%"><span>0.30</span></div>
+    <div class="cut ro" id="cutRo"><span id="cutRoL"></span></div>
+    <div class="cut" id="cutHi"><span id="cutHiL"></span></div>
+    <div class="pin" id="pin" style="left:0%;opacity:0"></div>
+  </div>
+  <div class="rule" id="rule" hidden></div>
+  <h2 data-i="shapT"></h2>
+  <div id="shap"></div>
+  <div class="legend"><span><i class="sw" style="background:var(--bile)"></i><span data-i="up"></span></span><span><i class="sw" style="background:var(--pale)"></i><span data-i="down"></span></span><span><span data-i="base"></span> = <b id="base"></b></span></div>
+  <div class="btns"><button class="btn" id="copy" type="button" data-i="copy"></button><span class="note" id="copied"></span></div>
+</section>
+</div>
+</main>
+
+<section class="band">
+<div class="notes">
+  <div class="card"><h3 data-i="thrT"></h3>
+  <table><thead><tr><th data-i="thr_c1"></th><th data-i="thr_c2"></th><th data-i="thr_c3"></th></tr></thead><tbody>
+  <tr><td data-i="ro_n"></td><td class="n">0.46</td><td class="n" data-i="ro_v"></td></tr>
+  <tr><td data-i="pr_n"></td><td class="n">0.65</td><td class="n" data-i="pr_v"></td></tr>
+  <tr><td data-i="ri_n"></td><td class="n">0.87</td><td class="n" data-i="ri_v"></td></tr>
+  </tbody></table>
+  <p class="note" data-i="thrNote"></p></div>
+  <div class="card"><h3 data-i="strT"></h3>
+  <table><thead><tr><th data-i="str_c1"></th><th data-i="str_c2"></th><th data-i="str_c3"></th><th data-i="str_c4"></th></tr></thead><tbody>
+  <tr><td data-i="low"></td><td>&lt;0.30</td><td class="n">9/73 (12%)</td><td class="n">3/74 (4%)</td></tr>
+  <tr><td data-i="mid"></td><td>0.30–0.65</td><td class="n">17/44 (39%)</td><td class="n">8/37 (22%)</td></tr>
+  <tr><td data-i="high"></td><td>≥0.65</td><td class="n">260/276 (94%)</td><td class="n">52/85 (61%)</td></tr>
+  </tbody></table></div>
+  <div class="card"><h3 data-i="perfT"></h3>
+  <table><tbody>
+  <tr><td data-i="p1"></td><td class="n">0.939</td></tr>
+  <tr><td data-i="p2"></td><td class="n">0.868 (0.817–0.912)</td></tr>
+  <tr><td data-i="p3"></td><td class="n">0.78 (0.70–0.84)</td></tr>
+  <tr><td data-i="p4"></td><td class="n">64/66 (0.97)</td></tr>
+  </tbody></table>
+  <p class="note" data-i="calNote"></p></div>
+  <div class="card"><h3 data-i="fT"></h3>
+  <p class="note" data-i="fNote"></p>
+  <p class="note" id="coefs"></p></div>
+</div>
+<p class="note" data-i="foot"></p>
+<p class="cite" data-i="cite"></p>
+</section>
+<script>
+{
+const P={f:["DB", "GGT", "Acholic", "AST", "ALT"],log:[1, 1, 0, 1, 1],b:[0.7452610433368477, 1.502537733993406, 1.4328828794576534, 0.4891657766226256, 0.5966305476180936],b0:2.324243104605175,
+mu:[4.644248176981505, 5.681660789381812, 0.27989821882951654, 5.086839215063288, 4.559418491023582],sd:[0.5427481395381828, 0.9136848004647528, 0.44894900147520167, 0.7323916661643004, 0.9282347249217296],
+thr:0.6469574661654154,low:0.30,rng:{"DB": [18.3, 226.1], "GGT": [39.9, 1588.3], "AST": [30.9, 771.2], "ALT": [6.9, 552.5]}};
+const RO=0.4637;
+const T={
+en:{title:"Biliary atresia risk calculator",
+sub:"For cholestatic infants aged ≤180 days with direct bilirubin ≥17.1 µmol/L. Enter five routine items to obtain the predicted probability of biliary atresia (BA), the risk stratum and the SHAP contribution of each item. For research and education; not a substitute for clinical diagnosis.",
+inputs:"Inputs",result:"Result",ggt_s:"Gamma-glutamyl transferase",db_l:"Direct bilirubin (DB)",db_s:"Unit selectable",alt_s:"Alanine aminotransferase",ast_s:"Aspartate aminotransferase",
+ac_l:"Acholic stool",ac_s:"Pale or clay-coloured stool in the history",no:"No",yes:"Yes",exBA:"Example: typical BA",exNon:"Example: non-BA cholestasis",clear:"Clear",
+shapT:"Contribution of each item (SHAP, log-odds)",up:"Raises BA risk",down:"Lowers BA risk",base:"Baseline (development mean) log-odds",copy:"Copy result",copied:"Copied",
+needAll:"Enter GGT, DB, ALT and AST to see contributions.",enter:"Enter ",valid:"valid numbers",check:"Check: ",nonneg:" must be non-negative numbers",
+outR:"Outside the 1st–99th percentile of the development cohort: ",outR2:"; interpret with caution",
+tagHi:"High risk: refer promptly for cholangiography/exploration",tagLo:"Low risk: BA less likely; continue follow-up",tagMid:"Intermediate risk: further evaluation (ultrasound, scintigraphy, MMP-7 where available)",
+roBelow:"<b>Below the rule-out threshold (0.46).</b> In temporal validation, 60 of 63 infants with BA (95%) scored at or above this value.",
+roAbove:"<b>At or above the rule-out threshold (0.46).</b> BA cannot be ruled out on these results; further evaluation is recommended.",
+thrT:"Prespecified thresholds (fixed in development)",thr_c1:"Threshold",thr_c2:"Probability",thr_c3:"Temporal sens / spec / NPV",
+ro_n:"Rule-out",pr_n:"Primary (Youden)",ri_n:"Rule-in",ro_v:"0.95 / 0.62 / 0.97",pr_v:"0.83 / 0.75 / 0.90",ri_v:"0.62 / 0.85 / 0.82",
+thrNote:"Temporal cohort: infants born 2018–2020 (n = 196, BA 32%). NPV and PPV depend on the proportion of BA in your population.",
+strT:"Risk strata",str_c1:"Stratum",str_c2:"Probability",str_c3:"BA, development",str_c4:"BA, temporal",low:"Low",mid:"Intermediate",high:"High",
+perfT:"Model performance",p1:"Development AUC, optimism-corrected (whole procedure bootstrapped)",p2:"Temporal validation AUC (95% CI), born 2018–2020, n = 196",p3:"Specificity at 0.65, non-BA infants born 2021–2025 (n = 137)",p4:"Sensitivity at 0.65, external confirmed BA",
+calNote:"Probabilities reflect the development case mix (BA ≈ 73%) and overestimate absolute risk where BA is less common. Use the thresholds and strata, or recalibrate locally.",
+fT:"Model formula",fNote:"logit(P) = β₀ + Σ βⱼ·(xⱼ′ − μⱼ)/σⱼ, where GGT, DB, ALT and AST are ln(1 + x). The SHAP value of each item is φⱼ = βⱼ·(xⱼ′ − μⱼ)/σⱼ (exact for a linear model, development cohort as background).",
+foot:"Research prototype: five-variable logistic regression (GGT, acholic stool, DB, ALT, AST) selected by L1 stability selection. For research use only.",
+cite:"Reference: [authors]. An explainable five-variable model and web calculator for early triage of biliary atresia in cholestatic infants: development and temporal validation. [Journal, year].",
+nm:{GGT:"GGT",Acholic:"Acholic stool",DB:"DB",ALT:"ALT",AST:"AST"},cp:"BA risk calculator: ",prob:"predicted probability "},
+zh:{title:"胆道闭锁（BA）风险计算器",
+sub:"用于≤180 天、直接胆红素 ≥17.1 µmol/L 的胆汁淤积婴儿。输入 5 项常规指标，即时给出 BA 预测概率、风险分层和每项指标的 SHAP 贡献。仅供科研与教学，不能替代临床诊断。",
+inputs:"输入",result:"结果",ggt_s:"γ-谷氨酰转移酶",db_l:"直接胆红素 DB",db_s:"可切换单位",alt_s:"丙氨酸氨基转移酶",ast_s:"天冬氨酸氨基转移酶",
+ac_l:"粘土便（白陶土/浅色便）",ac_s:"初诊病史",no:"无",yes:"有",exBA:"示例：典型 BA",exNon:"示例：非 BA 胆汁淤积",clear:"清空",
+shapT:"每项指标的贡献（SHAP，log-odds）",up:"推高 BA 风险",down:"降低 BA 风险",base:"基线（开发集平均）log-odds",copy:"复制结果",copied:"已复制",
+needAll:"填入 GGT、DB、ALT、AST 后显示。",enter:"请输入 ",valid:"有效数值",check:"请检查：",nonneg:" 需为非负数字",
+outR:"超出开发集 1%–99% 范围：",outR2:"，结果需谨慎解读",
+tagHi:"高风险：建议尽快转诊行胆道造影/探查",tagLo:"低风险：BA 可能性较低，仍需随访",tagMid:"中间风险：建议结合超声、ECT、MMP-7 等进一步评估",
+roBelow:"<b>低于排除阈值（0.46）。</b>时间验证中，63 例 BA 有 60 例（95%）的预测概率不低于此值。",
+roAbove:"<b>不低于排除阈值（0.46）。</b>目前结果不能排除 BA，建议进一步评估。",
+thrT:"预设阈值（在开发集确定后冻结）",thr_c1:"阈值",thr_c2:"概率",thr_c3:"时间验证 敏感度/特异度/NPV",
+ro_n:"排除阈值",pr_n:"主阈值（Youden）",ri_n:"确诊阈值",ro_v:"0.95 / 0.62 / 0.97",pr_v:"0.83 / 0.75 / 0.90",ri_v:"0.62 / 0.85 / 0.82",
+thrNote:"时间验证集：2018–2020 年出生（n=196，BA 32%）。NPV、PPV 随人群中 BA 比例而变化。",
+strT:"风险分层",str_c1:"分层",str_c2:"概率",str_c3:"开发集 BA 比例",str_c4:"时间验证集 BA 比例",low:"低风险",mid:"中间风险",high:"高风险",
+perfT:"模型表现",p1:"开发集 AUC（全流程 bootstrap 乐观度校正）",p2:"时间验证 AUC（95% CI），2018–2020 年出生，n=196",p3:"2021–2025 年出生非 BA（n=137）在 0.65 的特异度",p4:"外院确诊 BA 在 0.65 的敏感度",
+calNote:"概率按开发集病例构成（BA 约 73%）校准；在 BA 比例较低的人群中会高估绝对风险，应优先参考阈值和风险分层，或在本地重新校准。",
+fT:"模型公式",fNote:"logit(P) = β₀ + Σ βⱼ·(xⱼ′ − μⱼ)/σⱼ，其中 GGT、DB、ALT、AST 取 ln(1+x)。SHAP 值 φⱼ = βⱼ·(xⱼ′ − μⱼ)/σⱼ（线性模型的精确解，背景为开发集）。",
+foot:"研究原型：5 变量逻辑回归（GGT、粘土便、DB、ALT、AST），由 L1 稳定性选择得到。仅供研究使用。",
+cite:"引用：[作者]. An explainable five-variable model and web calculator for early triage of biliary atresia in cholestatic infants: development and temporal validation. [期刊，年份].",
+nm:{GGT:"GGT",Acholic:"粘土便",DB:"直接胆红素",ALT:"ALT",AST:"AST"},cp:"BA 风险计算器：",prob:"预测概率 "}};
+const UN={GGT:"U/L",DB:"µmol/L",ALT:"U/L",AST:"U/L"};
+const $=id=>document.getElementById(id);
+let ac=0,L="en";
+try{const s=localStorage.getItem("ba_lang");if(s==="en"||s==="zh")L=s;else if((navigator.language||"").toLowerCase().startsWith("zh"))L="zh";}catch(e){if((navigator.language||"").toLowerCase().startsWith("zh"))L="zh";}
+const t=k=>T[L][k];
+function applyLang(){
+  document.documentElement.lang=L==="zh"?"zh-CN":"en";
+  document.querySelectorAll("[data-i]").forEach(el=>{el.textContent=t(el.dataset.i);});
+  $("lEN").setAttribute("aria-pressed",L==="en");$("lZH").setAttribute("aria-pressed",L==="zh");
+  $("coefs").textContent="β₀ = "+P.b0.toFixed(3)+"; "+P.f.map((f,i)=>t("nm")[f]+" β="+P.b[i].toFixed(3)+", μ="+P.mu[i].toFixed(3)+", σ="+P.sd[i].toFixed(3)).join("; ");
+  try{localStorage.setItem("ba_lang",L);}catch(e){}
+  calc();
+}
+$("cutHi").style.left=(P.thr*100).toFixed(1)+"%";$("cutHiL").textContent=P.thr.toFixed(2);
+$("cutRo").style.left=(RO*100).toFixed(1)+"%";$("cutRoL").textContent=RO.toFixed(2);
+$("base").textContent=P.b0.toFixed(2);
+function setAc(v){ac=v;$("ac0").setAttribute("aria-pressed",v?"false":"true");$("ac1").setAttribute("aria-pressed",v?"true":"false");calc();}
+function val(f){
+  if(f==="Acholic")return ac;
+  const s=$(f).value.trim();if(s==="")return null;
+  let v=parseFloat(s);if(!isFinite(v)||v<0)return NaN;
+  if(f==="DB")v*=parseFloat($("dbu").value);
+  return v;
+}
+function calc(){
+  const x={},miss=[],bad=[],out=[],NM=t("nm");
+  for(const f of P.f){const v=val(f);
+    if(v===null)miss.push(f);else if(Number.isNaN(v))bad.push(f);
+    x[f]=v;
+    if(v!==null&&!Number.isNaN(v)&&P.rng[f]&&(v<P.rng[f][0]||v>P.rng[f][1]))out.push(f);}
+  const msgs=[];
+  if(bad.length)msgs.push(t("check")+bad.map(f=>NM[f]).join(", ")+t("nonneg"));
+  if(out.length)msgs.push(t("outR")+out.map(f=>NM[f]+" ("+P.rng[f][0]+"–"+P.rng[f][1]+" "+UN[f]+")").join(", ")+t("outR2"));
+  const w=$("warns");w.innerHTML=msgs.map(()=>'<p class="warn"></p>').join("");[...w.children].forEach((p,i)=>p.textContent=msgs[i]);
+  const rule=$("rule");
+  if(miss.length||bad.length){$("prob").textContent="—";$("tag").textContent=t("enter")+(miss.length?miss.map(f=>NM[f]).join(", "):t("valid"));
+    $("tag").style.background="var(--line)";$("tag").style.color="var(--ink)";$("lp").textContent="";$("pin").style.opacity=0;rule.hidden=true;
+    $("shap").innerHTML='<p class="note"></p>';$("shap").firstChild.textContent=t("needAll");return null;}
+  const phi=P.f.map((f,i)=>{const z=P.log[i]?Math.log1p(x[f]):x[f];return P.b[i]*(z-P.mu[i])/P.sd[i];});
+  const lp=P.b0+phi.reduce((a,b)=>a+b,0),p=1/(1+Math.exp(-lp));
+  $("prob").textContent=(p*100).toFixed(1)+"%";
+  const hi=p>=P.thr,lo=p<P.low,tag=$("tag");
+  tag.textContent=hi?t("tagHi"):lo?t("tagLo"):t("tagMid");
+  tag.style.background=hi?"var(--bileS)":lo?"var(--paleS)":"var(--line)";tag.style.color=hi?"var(--bile)":lo?"var(--pale)":"var(--ink)";
+  rule.hidden=false;rule.className="rule"+(p>=RO?" above":"");rule.innerHTML=p>=RO?t("roAbove"):t("roBelow");
+  $("lp").textContent="log-odds = "+lp.toFixed(2);
+  const pin=$("pin");pin.style.opacity=1;pin.style.left=(p*100).toFixed(1)+"%";
+  const M=Math.max(2.5,...phi.map(Math.abs));
+  const ord=P.f.map((f,i)=>i).sort((a,b)=>Math.abs(phi[b])-Math.abs(phi[a]));
+  const box=$("shap");box.innerHTML=ord.map(()=>'<div class="sh"><div class="nm"></div><div class="track"><div class="bar"></div></div><div class="val"></div></div>').join("");
+  [...box.children].forEach((el,k)=>{const i=ord[k],f=P.f[i],v=phi[i];
+    const nm=el.children[0];nm.textContent=NM[f];const em=document.createElement("em");
+    em.textContent=f==="Acholic"?(x[f]?t("yes"):t("no")):(+x[f].toFixed(2))+" "+UN[f];nm.appendChild(em);
+    const bar=el.children[1].children[0],wd=Math.abs(v)/M*50;
+    bar.style.width=wd+"%";bar.style.left=(v>=0?50:50-wd)+"%";bar.style.background=v>=0?"var(--bile)":"var(--pale)";
+    el.children[2].textContent=(v>=0?"+":"")+v.toFixed(2);});
+  return {p,lp,x,phi};
+}
+function fill(o){for(const k of ["GGT","DB","ALT","AST"])$(k).value=o[k]??"";$("dbu").value="1";setAc(o.ac);}
+for(const k of ["GGT","DB","ALT","AST"])$(k).addEventListener("input",calc);
+$("dbu").addEventListener("change",calc);
+$("ac0").addEventListener("click",()=>setAc(0));$("ac1").addEventListener("click",()=>setAc(1));
+$("lEN").addEventListener("click",()=>{L="en";applyLang();});$("lZH").addEventListener("click",()=>{L="zh";applyLang();});
+$("exBA").addEventListener("click",()=>fill({GGT:520,DB:128,ALT:135,AST:205,ac:1}));
+$("exNon").addEventListener("click",()=>fill({GGT:120,DB:55,ALT:35,AST:70,ac:0}));
+$("clr").addEventListener("click",()=>fill({ac:0}));
+$("copy").addEventListener("click",async()=>{const r=calc();if(!r)return;const NM=t("nm");
+  const s=t("cp")+P.f.map(f=>NM[f]+"="+(f==="Acholic"?(r.x[f]?t("yes"):t("no")):(+r.x[f].toFixed(2)))).join(", ")+"; "+t("prob")+(r.p*100).toFixed(1)+"% ("+$("tag").textContent+")";
+  try{await navigator.clipboard.writeText(s);$("copied").textContent=t("copied");}catch(e){$("copied").textContent=s;}});
+fill({GGT:520,DB:128,ALT:135,AST:205,ac:1});
+applyLang();
+}
+</script>
+</body>
+</html>
